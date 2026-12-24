@@ -18,6 +18,12 @@ git clone https://github.com/OpenVoiceOS/ovos-opendata-server
 cd ovos-opendata-server
 cp .env.example .env
 sed -i 's/@localhost:5432/@ovos-opendata-db:5432/' .env
+```
+
+Change the database password in `.env` before the first start.
+Use the same value in `DATABASE_URL` and `POSTGRES_PASSWORD`.
+
+```bash
 docker compose up --build -d
 ```
 
@@ -69,16 +75,17 @@ uv pip install --python .venv/bin/python requests
 .venv/bin/python scripts/populate_db.py
 ```
 
-The two audio scripts need more packages:
+The two audio scripts need more packages.
+`datasets` 4 and later decode audio with `torchcodec` and PyTorch, so the command keeps `datasets` below version 4.
 
 ```bash
-uv pip install --python .venv/bin/python requests datasets soundfile librosa
+uv pip install --python .venv/bin/python requests "datasets[audio]<4"
 .venv/bin/python scripts/populate_ww.py
 .venv/bin/python scripts/populate_utt.py
 ```
 
 Each audio script stops at the first upload that the server refuses.
-The default rate limit is 60 uploads each minute.
+The default rate limit is 60 uploads each minute from one address to one endpoint.
 For an import, set a higher `RATE_LIMIT` in `.env`, then run `docker compose up -d` again.
 
 ## Look at the data

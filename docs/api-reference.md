@@ -119,7 +119,7 @@ One megabyte of `MAX_AUDIO_SIZE_MB` is 1048576 bytes.
 | 404 | An upload with a wrong `User-Agent`, or no audio record with this identifier |
 | 413 | The audio is larger than `MAX_AUDIO_SIZE_MB` |
 | 422 | A required field is missing, or a parameter has a value that is not permitted |
-| 429 | The client address is above `RATE_LIMIT` |
+| 429 | The client address is above `RATE_LIMIT` on this endpoint |
 
 ## Lists
 
@@ -139,7 +139,7 @@ They take `page` and `limit` in addition to the filters.
 
 The `lang` filter ignores letter case. The other text filters need the exact value.
 `date_from` and `date_to` take an ISO 8601 date and time, and both limits are inclusive.
-To include a full day, give its last second in `date_to`.
+To include a full day, give its last microsecond in `date_to`, for example `2026-01-31T23:59:59.999999`.
 
 ### Limits
 

@@ -73,7 +73,7 @@ uv pip install --upgrade --prerelease=allow ovos-config
 | Endpoint | Fields | When |
 | --- | --- | --- |
 | `/intents` | `utterance`, `intent`, `lang`, `match_data`, `pipeline`, `core_version` | `ovos-core` dispatches an intent match |
-| `/wake_word` | `audio`, `name`, `lang`, `plugin` | The listener detects a hotword: a wake word, a stop word or a wake-up word |
+| `/wake_word` | `audio`, `name`, `lang`, `plugin` | The listener detects a hotword of any type: a wake word, a stop word, a wake-up word or another configured hotword |
 | `/stt` | `audio`, `transcript`, `lang`, `plugin` | The listener has a transcript of a recording |
 
 - `match_data` is the data of the match in JSON. It can hold words from the utterance.

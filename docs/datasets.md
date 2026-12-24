@@ -14,7 +14,7 @@ This page is for people who use the data that a server holds.
 ```bash
 curl -o intents_en.csv "https://metrics.openvoiceos.pt/intents/export?format=csv&lang=en-us"
 curl -o hey_mycroft.json "https://metrics.openvoiceos.pt/wake_words/export?format=json&name=hey+mycroft"
-curl -o intents_january.csv "https://metrics.openvoiceos.pt/intents/export?date_from=2026-01-01T00:00:00&date_to=2026-01-31T23:59:59"
+curl -o intents_january.csv "https://metrics.openvoiceos.pt/intents/export?date_from=2026-01-01T00:00:00&date_to=2026-01-31T23:59:59.999999"
 ```
 
 One export holds 100000 rows at most.

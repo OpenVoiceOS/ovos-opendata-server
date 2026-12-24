@@ -18,7 +18,7 @@ The server reads these environment variables. It also reads a `.env` file in the
 | `DATABASE_URL` | `sqlite:///./ovos_opendata.db` | Database address. Use PostgreSQL for a server that devices upload to |
 | `MAX_AUDIO_SIZE_MB` | `10` | Largest audio file that an upload can hold |
 | `API_KEY` | not set | When set, each upload must hold the same value in the `X-API-Key` header |
-| `RATE_LIMIT` | `60/minute` | Upload limit for each client address, in the limit syntax of [slowapi](https://github.com/laurentS/slowapi) |
+| `RATE_LIMIT` | `60/minute` | Upload limit for each client address on each upload endpoint, in the limit syntax of [slowapi](https://github.com/laurentS/slowapi) |
 | `DASHBOARD_CACHE_TTL` | `60` | Seconds that the server keeps the dashboard statistics in memory |
 
 ## Docker Compose
@@ -51,7 +51,7 @@ docker compose up --build -d
 | --- | --- | --- |
 | `User-Agent` is `ovos-metrics` | Uploads | Status 404 |
 | `X-API-Key` matches `API_KEY`, when `API_KEY` is set | Uploads | Status 401 |
-| The client address is below `RATE_LIMIT` | Uploads | Status 429 |
+| The client address is below `RATE_LIMIT` on this endpoint | Uploads | Status 429 |
 | The audio starts with a RIFF/WAVE header | Audio uploads | Status 400 |
 | The audio is not larger than `MAX_AUDIO_SIZE_MB` | Audio uploads | Status 413 |
 
@@ -101,7 +101,7 @@ server {
 Keep `client_max_body_size` above `MAX_AUDIO_SIZE_MB`. Otherwise nginx refuses large uploads.
 
 Behind a proxy, the application can see the address of the proxy as the client address.
-Then all devices share one rate limit.
+Then all devices share one rate limit on each endpoint.
 To prevent this, set the `FORWARDED_ALLOW_IPS` variable of uvicorn to the address of the proxy.
 
 ## Database migrations

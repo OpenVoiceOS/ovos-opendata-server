@@ -27,12 +27,17 @@ git clone https://github.com/OpenVoiceOS/ovos-opendata-server
 cd ovos-opendata-server
 cp .env.example .env
 sed -i 's/@localhost:5432/@ovos-opendata-db:5432/' .env
-docker compose up --build -d
 ```
 
 The `sed` line is necessary.
 `.env.example` names `localhost` as the database host, but in the Compose network the host is `ovos-opendata-db`.
+
 Change the database password in `.env` before the first start.
+Use the same value in `DATABASE_URL` and `POSTGRES_PASSWORD`.
+
+```bash
+docker compose up --build -d
+```
 
 Make sure that the server answers:
 
@@ -74,7 +79,6 @@ All settings are environment variables. [Self-hosting](docs/self-hosting.md) lis
 | [Datasets](docs/datasets.md) | Exports, columns and audio downloads |
 | [Dashboard](docs/dashboard.md) | The web page and its tabs |
 | [Development](docs/development.md) | Source layout, tests and CI |
-| [FAQ](FAQ.md) | Short answers to common questions |
 | [OVOS technical manual: privacy and security](https://openvoiceos.github.io/beta-technical-manual/privacy-security/) | What an OpenVoiceOS install sends over the network, open data uploads included |
 
 ## License

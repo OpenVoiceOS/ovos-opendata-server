@@ -33,6 +33,8 @@ The tab holds three charts:
 `ovos-core` does not send `session_default`, so its records show as `unknown`.
 
 The filters are language, intent, **From** and **To**. The two date filters send a date to `date_from` and `date_to`.
+The server reads a date as the start of that day, so the result does not include the records of the **To** day.
+To include them, select the next day.
 The table shows 50 records on each page: ID, intent, language, utterance and creation time.
 The **Export CSV** and **Export JSON** links use the filters that you applied.
 
