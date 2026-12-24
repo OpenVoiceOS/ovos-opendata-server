@@ -1,124 +1,95 @@
-# Getting Started
+# Getting started
+<!-- agent-hint
+covers: first run with Docker Compose, a test record, a first query and the scripts that load test data
+source: docker-compose.yml, .env.example, scripts/entrypoint.sh, scripts/populate_db.py, scripts/populate_ww.py, scripts/populate_utt.py
+generated: no
+verify: python3 docs/check_examples.py
+see: self-hosting.md, api-reference.md
+-->
 
-This page is for total beginners: you've never touched this project before
-and want to see it running with real-looking data in a few minutes.
+This page takes you from a clone of the repository to a server that holds test data.
 
-## What this server is
+## Run the server
 
-OVOS voice devices can, if you let them, upload small samples of what they
-heard: the wake word audio, the STT transcript audio, and the text of
-recognized intents. This server is where those uploads go. It stores them in
-a database, lets anyone browse aggregate statistics on a dashboard, and lets
-anyone export the raw data as CSV or JSON.
-
-## What data it collects, and why
-
-Three kinds of records, each opted into separately on the device:
-
-- **Intents** — the utterance text, which intent it matched, the language,
-  and (if the device reports it) which pipeline stage matched and which
-  `ovos-core` version sent it. No audio.
-- **Wake words** — the WAV recording of the wake-word trigger, plus the wake
-  word name, model, plugin, and language.
-- **STT utterances** — the WAV recording of a spoken command, plus the
-  transcript, model, plugin, and language.
-
-The point is to build open, permissively licensed voice datasets — wake-word
-and speech corpora are expensive to collect and usually locked up by
-commercial voice assistants. A community-run, opt-in pipeline is the
-alternative. See [privacy.md](../privacy.md) for the full policy and
-[connecting-devices.md](connecting-devices.md) for exactly what leaves a
-device versus what stays local.
-
-## Run it locally
-
-You need Docker and Docker Compose. From the repository root:
+You need Docker and Docker Compose.
 
 ```bash
+git clone https://github.com/OpenVoiceOS/ovos-opendata-server
+cd ovos-opendata-server
 cp .env.example .env
+sed -i 's/@localhost:5432/@ovos-opendata-db:5432/' .env
 docker compose up --build -d
 ```
 
-This builds the API image, starts a Postgres container, and runs any pending
-database migrations automatically (the container's entrypoint runs
-`alembic upgrade head` before starting the server). Give it a few seconds on
-first boot, then check it's alive:
+Compose builds the API image and starts a PostgreSQL container.
+The API container runs `alembic upgrade head`, then starts the server.
+On the first start, the database can be slower than the API.
+Then the migration fails, and Docker starts the API container again.
 
 ```bash
 curl http://localhost:8007/status
-# {"status":"success"}
 ```
 
-The API is at `http://localhost:8007` and the dashboard at
-`http://localhost:8007/`.
-
-## Seed some demo data
-
-The database starts empty, which makes for a boring dashboard. The `scripts/`
-directory has small helper scripts that generate or import sample data.
-
-Random intent matches (no extra dependencies beyond `requests`):
-
-```bash
-pip install requests
-python scripts/populate_db.py
+```json
+{"status":"success"}
 ```
 
-This posts 50 random intent matches to `http://localhost:8000/intents` — note
-the script targets port `8000`, the port the API listens on *inside* the
-container/network. If you're running the server via `docker compose`
-(mapped to host port `8007`), either run the script from inside the
-container's network or edit `API_URL` at the top of the script to point at
-`http://localhost:8007/intents`.
-
-Real wake-word and STT samples from public Hugging Face datasets (needs
-`datasets`, `soundfile`, and `librosa`):
-
-```bash
-pip install requests datasets soundfile librosa
-python scripts/populate_ww.py    # wake-word samples
-python scripts/populate_utt.py   # STT samples
-```
-
-These download audio from Hugging Face and upload it exactly the way an OVOS
-device would, so they're also a good reference for writing your own client.
-
-## Open the dashboard
-
-Visit `http://localhost:8007/` in a browser. You'll see summary cards for
-total intents, wake words, and utterances, plus tabs to browse, filter, and
-export each dataset, and a play button to listen to individual audio samples.
-See [dashboard.md](dashboard.md) for a full tour.
-
-## Make your first API call
-
-List the most recent intent matches:
-
-```bash
-curl "http://localhost:8007/intents?limit=5"
-```
-
-Export all wake-word records as CSV:
-
-```bash
-curl -o wake_words.csv "http://localhost:8007/wake_words/export?format=csv"
-```
-
-Submit an intent match the way a device would (note the required
-`User-Agent` header — anything else gets a `404`):
+## Send a record and read it back
 
 ```bash
 curl -X POST http://localhost:8007/intents \
   -H "User-Agent: ovos-metrics" \
   -F utterance="what time is it" \
   -F intent="query_time" \
-  -F lang="en-us"
+  -F lang="en-US"
 ```
 
-From here:
+The server stores the language tag in lowercase. Query it:
 
-- Running your own OVOS device against this server →
-  [connecting-devices.md](connecting-devices.md)
-- Every endpoint, parameter, and error code →
-  [api-reference.md](api-reference.md)
-- Taking this to production → [self-hosting.md](self-hosting.md)
+```bash
+curl "http://localhost:8007/intents?lang=en-us&limit=5"
+```
+
+## Load test data
+
+The `scripts/` directory holds three scripts that upload data.
+Each script sends to port 8000 of `localhost`.
+For a Compose setup, change `API_URL` at the top of the script to port 8007.
+The scripts send no API key, so use them with `API_KEY` unset.
+
+| Script | What it sends | Source of the data |
+| --- | --- | --- |
+| `populate_db.py` | 50 intent matches | Random choices from lists in the script |
+| `populate_ww.py` | Wake word recordings | The Hugging Face dataset `Jarbas/ovos-community-dataset` |
+| `populate_utt.py` | STT recordings | The Hugging Face dataset `Jarbas/VocativesEuropeanPortuguese` |
+
+```bash
+uv venv
+uv pip install --python .venv/bin/python requests
+.venv/bin/python scripts/populate_db.py
+```
+
+The two audio scripts need more packages:
+
+```bash
+uv pip install --python .venv/bin/python requests datasets soundfile librosa
+.venv/bin/python scripts/populate_ww.py
+.venv/bin/python scripts/populate_utt.py
+```
+
+Each audio script stops at the first upload that the server refuses.
+The default rate limit is 60 uploads each minute.
+For an import, set a higher `RATE_LIMIT` in `.env`, then run `docker compose up -d` again.
+
+## Look at the data
+
+Open `http://localhost:8007/` in a browser. [Dashboard](dashboard.md) tells you what the page shows.
+
+## Stop the server
+
+```bash
+docker compose down
+```
+
+---
+[Home](index.md) · [Next →](connecting-devices.md)

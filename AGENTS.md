@@ -1,59 +1,48 @@
 # ovos-opendata-server
 
-FastAPI service that collects anonymised OVOS device metrics — intent matches, wake-word samples, and STT utterances — into PostgreSQL for open dataset building, with a web dashboard and CSV/JSON export.
+A FastAPI service that stores the intent matches, hotword recordings and STT recordings that OpenVoiceOS devices send when their users opt in.
+It gives a dashboard, a read API and CSV or JSON exports.
 
-## Setup
+## Map
+
+| Path | Content |
+| --- | --- |
+| `app/main.py` | Application, table creation at start, `/status` |
+| `app/config.py` | Settings (`DATABASE_URL`, `MAX_AUDIO_SIZE_MB`, `API_KEY`, `RATE_LIMIT`, `DASHBOARD_CACHE_TTL`) |
+| `app/models.py` | ORM tables `intents`, `wake_words`, `stt` |
+| `app/security.py` | API key, WAV check, rate limiter |
+| `app/routers/` | Upload, list, audio, export and dashboard endpoints |
+| `app/templates/`, `app/static/` | Dashboard page, style sheet, script and Chart.js |
+| `migrations/` | Alembic revisions |
+| `scripts/` | Container entrypoint and data upload scripts |
+| `test/` | pytest suite |
+| `docs/` | Pages. `docs/index.md` gives the order, `docs/check_examples.py` compares them with the source |
+
+## Commands
+
+Run from the root of the repository.
 
 ```bash
-uv pip install -e ".[dev]"
+uv venv
+uv pip install --python .venv/bin/python -e ".[dev]"
+.venv/bin/pytest test -v                                                    # build-tests.yml
+.venv/bin/python -m pytest test --cov=app --cov-report=term-missing         # coverage.yml, minimum 85 percent
+uvx ruff check .                                                            # lint.yml
+python3 docs/check_examples.py                                              # pages against the source
 ```
 
-Requires `DATABASE_URL` (PostgreSQL DSN) in the environment or `.env` — `app/database.py` raises `RuntimeError` at import time if it is unset. Copy `.env.example` to `.env` first. Optional `MAX_AUDIO_SIZE_MB` (default `10`) caps audio uploads.
+The tests use SQLite. `test/conftest.py` sets `DATABASE_URL` before it imports the application.
 
-Run the service locally with `docker compose up --build -d` (API on `:8007`) or `uvicorn app.main:app`.
+## Rules that tests and workflows enforce
 
-## Test
+- `import app.main` succeeds without `DATABASE_URL` (`test_config.py`).
+- An upload with a `User-Agent` other than `ovos-metrics` gets 404 (`test_intake.py`, `test_security.py`).
+- `alembic upgrade head` creates each model table, and `downgrade base` removes them (`test_migrations.py`).
+- `alembic upgrade head` works on a database that has the tables of the first revision and no Alembic version (`test_migrations.py`).
+- The dashboard loads no script from `cdn.jsdelivr` and has no `onclick` attribute (`test_dashboard_stats.py`).
+- The dashboard page keeps its element ids, ARIA roles and the link to `privacy.md` (`test_dashboard_stats.py`).
+- `psycopg2-binary` is the one dependency that the license check excludes (`license-check.yml`).
 
-```bash
-uv run pytest test/ -v --cov=app --cov-report=term-missing
-```
+## Branches
 
-Tests use FastAPI's TestClient over an in-memory/SQLite test database (see `test/conftest.py`); no live PostgreSQL needed. `conftest.py` sets `DATABASE_URL` before app import.
-
-## Lint/Typecheck
-
-Lint runs in CI via the gh-automations `lint.yml` reusable workflow; no project-local lint config is committed.
-
-## Layout
-
-- `app/main.py` — FastAPI app factory, lifespan creates tables, registers routers, `/status` health check.
-- `app/database.py` — SQLAlchemy engine/session, `get_db` dependency, reads `DATABASE_URL`.
-- `app/models.py` — ORM models `Intent`, `WakeWord` (table `wake_words`), `Utterance` (table `stt`); each normalises `language` to lowercase via a validator. Audio stored as `LargeBinary`.
-- `app/schemas.py` — Pydantic schemas.
-- `app/routers/` — `data_intake` (POST `/intents`, `/wake_word`, `/stt`, gated by `require_ovos_agent`), `query` (paginated GET lists), `audio` (stream stored audio), `export` (CSV/JSON), `dashboard` (stats + HTML, 60s cache).
-- `dashboard/dashboard.py` — separate dashboard component (`Dockerfile.dashboard`).
-- `scripts/` — `populate_db.py`, `populate_utt.py`, `populate_ww.py` seed/dev helpers.
-- `test/` — pytest suite per router.
-- `docs/` — `api-reference.md`, `dashboard.md`, `index.md`.
-
-This is a standalone web service, not a Python plugin/skill — it declares no entry points.
-
-Auth: all intake POST endpoints require header `User-Agent: ovos-metrics`; `require_ovos_agent` returns 404 (not 403) on mismatch to avoid endpoint discovery.
-
-## Conventions
-
-- Branches: work on `dev`, stable on `master`. NEVER use `main`.
-- Never edit a version field by hand — gh-automations bumps semver from conventional-commit prefixes (`feat:`, `fix:`, `feat!:`).
-- New repos are private by default; do not make source public without asking.
-- Commit identity: JarbasAi <jarbasai@mailfence.com>.
-- Reference `OpenVoiceOS/gh-automations` reusable workflows at `@dev`.
-- No Neon / `neon-*` references.
-- No meta-commentary in docs/commits/code (no history, no dates, no "design mistake" narration) — describe current state only.
-- CI is provided by `OpenVoiceOS/gh-automations` reusable workflows.
-
-## Gotchas
-
-- `app/database.py` evaluates `DATABASE_URL` at module import, so any import of `app.*` fails fast without it set — tests set it in `conftest.py`.
-- Tables are auto-created on app startup via the lifespan hook (`Base.metadata.create_all`); there is no migration tooling.
-- Audio for wake words and utterances is stored inline as `LargeBinary` in PostgreSQL.
-- The working tree carries untracked scratch artifacts (`.coverage`, `ovos_opendata_server.egg-info/`, and `AUDIT.md`/`MAINTENANCE_REPORT.md`/`SUGGESTIONS.md`/`QUICK_FACTS.md`/`FAQ.md`); only `README.md` and `privacy.md` are tracked. Do not commit the scratch files.
+Pull requests go to `dev`. The workflows run on `dev`.

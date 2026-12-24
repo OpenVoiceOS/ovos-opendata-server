@@ -1,27 +1,38 @@
-# Connecting an OVOS Device
+# Connect a device
+<!-- agent-hint
+covers: the open_data keys of mycroft.conf, the releases that send data and the fields that each client sends
+source: app/routers/data_intake.py, app/security.py, app/models.py
+generated: no
+verify: python3 docs/check_examples.py
+see: api-reference.md, self-hosting.md
+-->
 
-This page is for people running OVOS on a device — a satellite, a desktop
-install, a Raspberry Pi — who want to contribute data to an open-data server,
-either the public community instance or one they host themselves.
+This page is for people who want an OpenVoiceOS device to send data to a server.
+A device sends nothing until you add a server address to its `mycroft.conf`.
 
-Everything here is **opt-in and off by default**. Nothing described below
-happens unless you add an `open_data` block to your device's `mycroft.conf`.
+## What sends the data
 
-## Why bother
+| Data | `open_data` key | Sent by |
+| --- | --- | --- |
+| Intent matches | `intent_urls` | `ovos-core` |
+| Hotword recordings | `ww_urls` | `ovos-dinkum-listener` |
+| STT recordings | `stt_urls` | `ovos-dinkum-listener` |
 
-Wake-word and speech datasets are hard to build and usually locked inside a
-single company. Every OVOS device that opts in adds real, diverse samples —
-different accents, rooms, and languages — to a dataset the whole community
-gets to use. You choose exactly which categories of data you send, and to
-which server.
+The stable release of `ovos-dinkum-listener` does not upload recordings.
+The stable release of `ovos-core` does not send the `pipeline` and `core_version` fields.
+Install the prereleases for these functions, in the environment that runs OpenVoiceOS:
 
-## The `open_data` config block
+```bash
+uv pip install --upgrade --prerelease=allow ovos-core ovos-dinkum-listener
+```
 
-On the device, edit `mycroft.conf` (or an override file under
-`~/.config/mycroft/mycroft.conf`) and add an `open_data` section. Each key is
-independent — set only the ones you want.
+Then restart OpenVoiceOS.
 
-### Send everything to the public instance
+## Configuration
+
+Add the keys that you want to `~/.config/mycroft/mycroft.conf`.
+Each key takes one URL or a list of URLs.
+The URL is the full address of the endpoint.
 
 ```json
 {
@@ -33,112 +44,70 @@ independent — set only the ones you want.
 }
 ```
 
-- `intent_urls` — `ovos-core`'s intent pipeline posts every matched intent
-  here.
-- `ww_urls` — `ovos-dinkum-listener` posts every wake-word detection here.
-- `stt_urls` — `ovos-dinkum-listener` posts every recognized STT utterance
-  here.
+To send text and no audio, set only `intent_urls`.
+For your own server, replace `https://metrics.openvoiceos.pt` with its address.
 
-Each key takes a **list** of URLs — a device can report to more than one
-server at once (for example, the public instance and your own).
+| Key | Default | Effect |
+| --- | --- | --- |
+| `open_data.user_agent` | `ovos-metrics` | The `User-Agent` header of each upload. The server refuses each other value with status 404. The comparison ignores letter case |
+| `open_data.api_key` | not set | `ovos-dinkum-listener` sends it as the `X-API-Key` header. `ovos-core` does not send it |
 
-### Intents only, nothing else
+A server that sets `API_KEY` thus refuses the intent uploads of `ovos-core` with status 401.
 
-If you're comfortable sharing what you say to your assistant as text, but not
-audio recordings, set only `intent_urls`:
+## Turn on intent uploads from the command line
 
-```json
-{
-  "open_data": {
-    "intent_urls": ["https://metrics.openvoiceos.pt/intents"]
-  }
-}
+```bash
+ovos-config telemetry --enable
 ```
 
-No wake-word or STT audio ever leaves the device with this configuration.
+This command adds one address to `intent_urls`. `ovos-config telemetry --disable` removes that address.
+The stable release of `ovos-config` writes a different address from `https://metrics.openvoiceos.pt/intents`.
+For this address, install the prerelease:
 
-### Pointing at your own server
-
-Run [self-hosting.md](self-hosting.md) yourself and point the device there
-instead:
-
-```json
-{
-  "open_data": {
-    "intent_urls": ["https://metrics.example.com/intents"],
-    "ww_urls": ["https://metrics.example.com/wake_word"],
-    "stt_urls": ["https://metrics.example.com/stt"]
-  }
-}
+```bash
+uv pip install --upgrade --prerelease=allow ovos-config
 ```
 
-Your data, your rules — nothing leaves your own network.
+## What a device sends
 
-### With an API key
+| Endpoint | Fields | When |
+| --- | --- | --- |
+| `/intents` | `utterance`, `intent`, `lang`, `match_data`, `pipeline`, `core_version` | `ovos-core` dispatches an intent match |
+| `/wake_word` | `audio`, `name`, `lang`, `plugin` | The listener detects a hotword: a wake word, a stop word or a wake-up word |
+| `/stt` | `audio`, `transcript`, `lang`, `plugin` | The listener has a transcript of a recording |
 
-If the server you're reporting to requires an API key (set via `API_KEY` on
-the server — see [self-hosting.md](self-hosting.md)), configure it on the
-device:
+- `match_data` is the data of the match in JSON. It can hold words from the utterance.
+- `pipeline` is the intent pipeline of the session, with `|` between the entries.
+- These two clients do not send `model`, `plugin_config` or `session_default`.
 
-```json
-{
-  "open_data": {
-    "intent_urls": ["https://metrics.example.com/intents"],
-    "ww_urls": ["https://metrics.example.com/wake_word"],
-    "stt_urls": ["https://metrics.example.com/stt"],
-    "api_key": "your-shared-secret",
-    "user_agent": "ovos-metrics"
-  }
-}
-```
+An utterance or a recording can hold personal information that a speaker says.
+The database has no column for a device identifier or an IP address.
 
-- `api_key` is sent as the `X-API-Key` header on every upload.
-- `user_agent` defaults to `"ovos-metrics"` and normally doesn't need to be
-  set — the server rejects any other value. Only change it if your server
-  operator asked you to (for example, to segment traffic from a fleet of
-  devices).
+## Who can read it
 
-## What exactly gets uploaded
+The read, audio and export endpoints of the server have no authentication.
+`API_KEY` does not protect them.
+The server has no endpoint that deletes a record.
+Only the operator of a server can delete records, in its database.
 
-| Endpoint | What is sent | What is never sent |
-|----------|--------------|---------------------|
-| `/intents` | Utterance text, matched intent name, language, and (if available) the pipeline stage that matched and the device's `ovos-core` version | Audio, device identifiers, account info |
-| `/wake_word` | The WAV recording of the wake-word trigger, wake-word name, model, plugin, language | Anything said *after* the wake word (that's a separate, opt-in STT upload) |
-| `/stt` | The WAV recording of the spoken command and its transcript, model, plugin, language | Persistent audio storage tied to your identity — no account or device ID is attached |
+## Make sure that uploads arrive
 
-No personally identifiable information is collected by design — see
-[privacy.md](../privacy.md) for the full policy. Submitted data cannot be
-retracted after the fact, because the server has no way to verify who sent
-it; if you're not comfortable with that, don't opt in, or point your device
-at a server you control and delete records there directly.
+Each client writes the status code of each upload to its log:
 
-## Verifying uploads are arriving
+- `ovos-core` writes `Uploaded intent metrics to '<url>' - Response: <code>`.
+- `ovos-dinkum-listener` writes `Uploaded open_data sample to '<url>' - Response: <code>`.
 
-The dashboard (`/` on your server, or
-[https://metrics.openvoiceos.pt/dashboard/stats](https://metrics.openvoiceos.pt/dashboard/stats) for the
-public instance) shows live counts and lets you filter by language, intent,
-or wake word. After triggering your assistant a few times, refresh the
-dashboard and look for your samples in the relevant tab.
-
-You can also query the API directly. For example, to see the most recent
-intent matches for your language:
+Code 200 shows that the server stored the record.
+[API reference](api-reference.md#status-codes) gives the meaning of the other codes.
+You can also query the server:
 
 ```bash
 curl "https://metrics.openvoiceos.pt/intents?lang=en-us&limit=5"
 ```
 
-If nothing shows up:
+## Turn the uploads off
 
-- Double-check the URLs in `open_data` are reachable from the device
-  (`curl -I <url>` should not time out).
-- Confirm the device actually triggered that pipeline (say a wake word, ask a
-  question that resolves to an intent).
-- Check the device logs for upload errors — a `401` means a missing or wrong
-  `api_key`; a `429` means you're being rate limited by the server.
+Remove `intent_urls`, `ww_urls` and `stt_urls` from the `open_data` section, then restart OpenVoiceOS.
 
-## Turning it off
-
-Remove the `open_data` block (or the specific URL list you no longer want)
-from `mycroft.conf` and restart the affected service. There is no separate
-"disable" flag — an empty or missing `open_data` config means no uploads at
-all, which is also the default for a fresh install.
+---
+[← Prev](getting-started.md) · [Home](index.md) · [Next →](self-hosting.md)
