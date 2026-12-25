@@ -100,9 +100,16 @@ server {
 
 Keep `client_max_body_size` above `MAX_AUDIO_SIZE_MB`. Otherwise nginx refuses large uploads.
 
-Behind a proxy, the application can see the address of the proxy as the client address.
+The application uses the `X-Forwarded-For` header only when the connection comes from an address that uvicorn trusts.
+By default, uvicorn trusts only loopback addresses.
+With Docker Compose, the server sees a proxy on the host at the gateway address of the Compose network.
 Then all devices share one rate limit on each endpoint.
-To prevent this, set the `FORWARDED_ALLOW_IPS` variable of uvicorn to the address of the proxy.
+To prevent this, set `FORWARDED_ALLOW_IPS` in `.env` to that gateway address, then run `docker compose up -d`.
+This command prints the address:
+
+```bash
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' ovos-opendata-api
+```
 
 ## Database migrations
 
@@ -116,13 +123,16 @@ Without Docker, [run the server from source](development.md#run-from-source), an
 .venv/bin/alembic upgrade head
 ```
 
-A database that the application created has all columns and no Alembic version.
+A database that the installed version of the application created has all columns and no Alembic version.
 On such a database, `alembic upgrade head` fails, because the migrations add columns that exist.
 Record the version without a schema change:
 
 ```bash
 .venv/bin/alembic stamp head
 ```
+
+Do not run this command on a database that an earlier version created.
+It records the version and does not add the missing columns.
 
 ## Backups
 

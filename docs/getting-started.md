@@ -76,12 +76,12 @@ uv pip install --python .venv/bin/python requests
 ```
 
 The two audio scripts need more packages.
-`datasets` 4 and later decode audio with `torchcodec` and PyTorch, so the command keeps `datasets` below version 4.
+`datasets` 4 and later decode audio with `torchcodec` and PyTorch, so the commands keep `datasets` below version 4.
+These `datasets` versions fail on Python 3.14, so the commands select Python 3.13.
 
 ```bash
-uv pip install --python .venv/bin/python requests "datasets[audio]<4"
-.venv/bin/python scripts/populate_ww.py
-.venv/bin/python scripts/populate_utt.py
+uv run --no-project --python 3.13 --with requests --with "datasets[audio]<4" scripts/populate_ww.py
+uv run --no-project --python 3.13 --with requests --with "datasets[audio]<4" scripts/populate_utt.py
 ```
 
 Each audio script stops at the first upload that the server refuses.

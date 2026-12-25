@@ -45,4 +45,4 @@ The tests use SQLite. `test/conftest.py` sets `DATABASE_URL` before it imports t
 
 ## Branches
 
-Pull requests go to `dev`. The workflows run on `dev`.
+Pull requests go to `dev`. The workflows run on `dev`, except `publish-docker.yml`, which runs on a `v*` tag or a manual run.

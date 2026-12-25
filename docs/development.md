@@ -68,11 +68,13 @@ It replaces the `get_db` dependency and empties the tables after each test.
 ## Migrations
 
 The models and the latest migration must describe the same schema.
-After a change of `app/models.py`, make a revision against a database that is at the latest migration:
+After a change of `app/models.py`, make a revision.
+Use a separate, empty database, because `alembic upgrade head` fails on a database that the server created.
 
 ```bash
-.venv/bin/alembic upgrade head
-.venv/bin/alembic revision --autogenerate -m "describe the change"
+DATABASE_URL=sqlite:///./revision.db .venv/bin/alembic upgrade head
+DATABASE_URL=sqlite:///./revision.db .venv/bin/alembic revision --autogenerate -m "describe the change"
+rm revision.db
 ```
 
 Read the generated file before you commit it.
