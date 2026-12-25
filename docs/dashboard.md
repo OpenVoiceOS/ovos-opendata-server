@@ -1,101 +1,72 @@
-# Dashboard Usage Guide
+# Dashboard
+<!-- agent-hint
+covers: the summary cards, the three tabs, filters, audio playback and the layout of the web page
+source: app/templates/dashboard.html, app/static/js/dashboard.js, app/static/css/dashboard.css, app/routers/dashboard.py
+generated: no
+verify: python3 docs/check_examples.py
+see: api-reference.md
+-->
 
-The web dashboard is served at `GET /` and provides a single-page interface to
-explore collected OVOS metrics — no login, no build step, just a page the
-server renders.
+The dashboard is the web page at `/`. It shows the data of the server and needs no login.
 
-![Dashboard, desktop light theme](img/dashboard-desktop.png)
-*Summary cards, per-tab charts, filters, and a paginated table — all on one page.*
+![The dashboard shows three total counts, three doughnut charts, filters and a table of intent matches.](img/dashboard-desktop.png)
 
-## Summary Cards
+## Summary cards
 
-Three cards at the top show live counts of Total Intents, Total Wake Words, and
-Total Utterances, fetched from `GET /dashboard/stats`. A status line next to
-the heading shows when the data was last updated, or an error message if the
-request failed. Numbers are formatted with the browser's locale via
-`Intl.NumberFormat`. Stats are cached server-side for `DASHBOARD_CACHE_TTL`
-seconds (default 60) so repeated dashboard loads don't hammer the database.
+Three cards show the total number of intent, hotword and STT records.
+A status line shows the time of the last load, or the error.
 
-A one-line strapline under the heading states what the site is — opt-in,
-anonymised OVOS telemetry published as open datasets — with a link to the
-privacy policy right there, in addition to the footer.
+The page loads the statistics again each 60 seconds.
+The tables load when the page opens, and when you select **Apply** or a page number.
+The server keeps the statistics for `DASHBOARD_CACHE_TTL` seconds.
 
-## Auto-Refresh
+## Intents tab
 
-The dashboard re-fetches `/dashboard/stats` every 60 seconds in the background
-and updates the cards and charts in place: existing Chart.js instances are
-updated, not recreated, so there is no flicker or memory leak from repeated
-renders.
+![The Intents tab holds charts of languages, intents and session types above the filters and the table.](img/dashboard-intents.png)
 
-## Tabs
+The tab holds three charts:
 
-Tab buttons switch between panels client-side; no page reload occurs. Each
-panel title is a heading, kept visually hidden since the active tab button
-already conveys it, so the document outline stays sound for screen readers.
+- **Languages**: intent records for each language.
+- **Intents**: intent records for each intent name.
+- **Local vs remote (HiveMind) clients**: records with `session_default` `true` as `local`, `false` as `remote`, and the rest as `unknown`.
 
-### Intents Tab
+`ovos-core` does not send `session_default`, so its records show as `unknown`.
 
-- Language doughnut chart and intent doughnut chart, rendered from
-  `/dashboard/stats`.
-- A "Local vs remote (HiveMind) clients" doughnut chart, driven by
-  `session_distribution` — a privacy-respecting proxy that only ever counts a
-  boolean (whether the reporting session used the default session id), never
-  a session id itself; older devices that don't send the flag are counted as
-  "unknown".
-- Filters: language, intent name, date range. Date inputs use the browser's
-  native picker; table timestamps are rendered in your locale, with the exact
-  ISO instant available as a tooltip on each cell.
-- Paginated table (50 rows/page) with ID, intent, language, utterance, and
-  timestamp. On narrow screens the ID column is hidden to keep the table
-  usable without horizontal scrolling.
-- Export links dynamically update to include your active filters: CSV
-  (`/intents/export?format=csv`) and JSON.
+The filters are language, intent, **From** and **To**. The two date filters send a date to `date_from` and `date_to`.
+The server reads a date as the start of that day, so the result does not include the records of the **To** day.
+To include them, select the next day.
+The table shows 50 records on each page: ID, intent, language, utterance and creation time.
+The **Export CSV** and **Export JSON** links use the filters that you applied.
 
-### Wake Words Tab
+## Wake Words tab
 
-- Bar chart of wake-word name distribution.
-- Filters: name, plugin (hover the header for what "plugin" and "model" mean
-  in each table).
-- Paginated table with a **Play** button per row — streams audio from
-  `/wake_words/{id}/audio` via a browser blob URL.
+A bar chart shows the hotword records for each name.
+The filters are name and plugin.
+Each row has a **Play** button.
+The export links of this tab give all hotword records. They do not use the filters.
 
-### Utterances Tab
+## Utterances tab
 
-- Filters: language, model, plugin.
-- Paginated table with a **Play** button per row — streams audio from
-  `/utterances/{id}/audio`.
+The filters are language, model and plugin.
+Each row has a **Play** button. The table does not show the transcript.
+The export links of this tab give all STT records. They do not use the filters.
 
-Each tab shows its own loading/error status line above its table, so a slow
-or failed request on one tab doesn't block the others. When a chart or table
-has no data for the current filters, it shows "No data yet for this category"
-instead of a blank canvas or an empty table.
+## Audio playback
 
-![Intents tab detail](img/dashboard-intents.png)
-*The Intents tab with charts, filters, and a populated table.*
+**Play** opens a dialog with an audio player. The Escape key or the close button closes it.
 
-## Audio Modal
+## Theme and layout
 
-Clicking **Play** opens a modal dialog with an HTML `<audio>` element. Audio
-is fetched as a blob and played inline. Focus moves to the close button on
-open; Escape or the × button closes it.
+The page follows the light or dark color scheme of the operating system.
 
-## Dark Mode
+![The dashboard in the dark color scheme.](img/dashboard-dark.png)
 
-The dashboard follows the operating system's color scheme automatically; no
-toggle is needed. Charts re-theme in place when the scheme changes.
+On a screen of 640 pixels or less, the cards and filters stack in one column.
+The tables then hide the ID column.
 
-![Dashboard, dark theme](img/dashboard-dark.png)
-*The same dashboard following the OS dark color scheme.*
+![On a narrow screen, the three summary cards stack above the tabs and the charts.](img/dashboard-mobile.png)
 
-## Mobile Layout
+The server gives the style sheet, the script and Chart.js from `/static`.
 
-Below 640px, cards stack into a single column, filters stack vertically, and
-the ID column is dropped from tables to avoid horizontal scrolling.
-
-![Dashboard on a narrow viewport](img/dashboard-mobile.png)
-*Summary cards and the Intents tab on a 390px-wide viewport.*
-
-## Static Assets
-
-- `/static/css/dashboard.css` — `app/static/css/dashboard.css`
-- `/static/js/dashboard.js` — `app/static/js/dashboard.js`
+---
+[← Prev](datasets.md) · [Home](index.md) · [Next →](development.md)

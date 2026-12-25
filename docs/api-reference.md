@@ -1,34 +1,59 @@
-# API Reference
+# API reference
+<!-- agent-hint
+covers: each endpoint, upload field, filter, record field, limit and status code
+source: app/main.py, app/routers/, app/schemas.py, app/security.py, app/models.py
+generated: no
+verify: python3 docs/check_examples.py
+see: datasets.md, self-hosting.md
+-->
 
-Base URL for the public instance: `https://metrics.openvoiceos.pt`. For a
-self-hosted instance, substitute your own host.
+This page lists the HTTP interface of the server.
+The examples use `https://metrics.openvoiceos.pt`. For your own server, use its address.
+A running server also gives an interactive reference at `/docs`.
 
-## Intake Endpoints
+## Endpoints
 
-All intake endpoints require `User-Agent: ovos-metrics` — any other value
-returns `404` (intentionally, to avoid making the write API discoverable to
-casual scanners). If the server has `API_KEY` configured, requests must also
-send a matching `X-API-Key` header. Wake-word and STT uploads are validated
-as real WAV files before being stored. All three endpoints are rate limited
-per client IP (`RATE_LIMIT`, default `60/minute`).
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/intents` | Store an intent match |
+| POST | `/wake_word` | Store a hotword recording |
+| POST | `/stt` | Store an STT recording |
+| GET | `/intents` | List intent matches |
+| GET | `/wake_words` | List hotword recordings |
+| GET | `/utterances` | List STT recordings |
+| GET | `/wake_words/{record_id}/audio` | Audio of one hotword record |
+| GET | `/utterances/{record_id}/audio` | Audio of one STT record |
+| GET | `/intents/export` | Intent matches as CSV or JSON |
+| GET | `/wake_words/export` | Hotword records as CSV or JSON |
+| GET | `/utterances/export` | STT records as CSV or JSON |
+| GET | `/dashboard/stats` | Statistics in JSON |
+| GET | `/dashboard` | Redirect to `/dashboard/stats` |
+| GET | `/dashboard/` | Redirect to `/dashboard/stats` |
+| GET | `/` | The dashboard page |
+| GET | `/status` | `{"status":"success"}` |
 
-| Method | Path | Form Fields | Notes |
-|--------|------|------------|-------|
-| POST | `/intents` | `utterance`, `intent`, `lang`, `match_data?`, `pipeline?`, `core_version?` | `lang` is normalized to lowercase; `pipeline` is a pipe-joined list of pipeline stages attempted before this intent matched (e.g. `adapt_high\|padatious_high`); `core_version` is the reporting device's `ovos-core` version |
-| POST | `/wake_word` | `name`, `audio` (file), `model?`, `lang?`, `plugin?`, `plugin_config?` | `audio` limited by `MAX_AUDIO_SIZE_MB` (default 10) and must be a valid WAV file |
-| POST | `/stt` | `transcript`, `lang`, `audio` (file), `model?`, `plugin?`, `plugin_config?` | `audio` limited by `MAX_AUDIO_SIZE_MB` and must be a valid WAV file |
+## Uploads
 
-**Errors**
+Each upload is a form request. A successful upload returns `{"status":"success"}`.
 
-| Code | Meaning |
-|------|---------|
-| `400` | Uploaded audio is not a valid WAV file |
-| `401` | `API_KEY` is configured on the server and the request's `X-API-Key` header is missing or wrong |
-| `404` | Wrong or missing `User-Agent` header |
-| `413` | Audio exceeds `MAX_AUDIO_SIZE_MB` |
-| `429` | Caller exceeded `RATE_LIMIT` |
+| Header | Necessary | Value |
+| --- | --- | --- |
+| `User-Agent` | Yes | `ovos-metrics`, in any letter case |
+| `X-API-Key` | When the server sets `API_KEY` | The value of `API_KEY` |
 
-**Examples**
+The server stores each language tag in lowercase, without spaces at the ends.
+
+### POST /intents
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `utterance` | yes | The text of the utterance |
+| `intent` | yes | The name of the matched intent |
+| `lang` | yes | Language tag |
+| `match_data` | no | Data of the match, stored as the text that arrives |
+| `pipeline` | no | Intent pipeline entries with `\|` between them |
+| `core_version` | no | Version of `ovos-core` on the device |
+| `session_default` | no | `true` when the session is the default session, `false` when it is not. The server stores each other value as unknown |
 
 ```bash
 curl -X POST https://metrics.openvoiceos.pt/intents \
@@ -36,180 +61,151 @@ curl -X POST https://metrics.openvoiceos.pt/intents \
   -F utterance="what time is it" \
   -F intent="query_time" \
   -F lang="en-us" \
-  -F pipeline="adapt_high" \
-  -F core_version="0.0.8"
+  -F pipeline="adapt_high|padatious_high" \
+  -F session_default="true"
 ```
+
+### POST /wake_word
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `name` | yes | The hotword |
+| `audio` | yes | WAV file |
+| `model` | no | Model of the hotword engine |
+| `lang` | no | Language tag |
+| `plugin` | no | Hotword plugin |
+| `plugin_config` | no | Configuration of the plugin |
 
 ```bash
 curl -X POST https://metrics.openvoiceos.pt/wake_word \
   -H "User-Agent: ovos-metrics" \
   -F name="hey mycroft" \
   -F lang="en-us" \
-  -F model="hey_mycroft.tflite" \
   -F plugin="ovos-ww-plugin-precise-lite" \
   -F audio=@wakeword.wav
 ```
+
+### POST /stt
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `transcript` | yes | The text that the STT engine gave |
+| `lang` | yes | Language tag |
+| `audio` | yes | WAV file |
+| `model` | no | STT model |
+| `plugin` | no | STT plugin |
+| `plugin_config` | no | Configuration of the plugin |
 
 ```bash
 curl -X POST https://metrics.openvoiceos.pt/stt \
   -H "User-Agent: ovos-metrics" \
   -F transcript="turn on the lights" \
   -F lang="en-us" \
-  -F model="whisper-base" \
   -F plugin="ovos-stt-plugin-server" \
   -F audio=@utterance.wav
 ```
 
-With an `X-API-Key` header (only needed if the server configures `API_KEY`):
+The server examines only the header of the WAV file: `RIFF` at the start and `WAVE` at byte 8.
+One megabyte of `MAX_AUDIO_SIZE_MB` is 1048576 bytes.
 
-```bash
-curl -X POST https://metrics.example.com/intents \
-  -H "User-Agent: ovos-metrics" \
-  -H "X-API-Key: your-shared-secret" \
-  -F utterance="what time is it" \
-  -F intent="query_time" \
-  -F lang="en-us"
-```
+## Status codes
 
----
+| Code | Meaning |
+| --- | --- |
+| 200 | Success |
+| 307 | Redirect from `/dashboard` |
+| 400 | The audio is not a WAV file |
+| 401 | `X-API-Key` is missing or wrong |
+| 404 | An upload with a wrong `User-Agent`, or no audio record with this identifier |
+| 413 | The audio is larger than `MAX_AUDIO_SIZE_MB` |
+| 422 | A required field is missing, or a parameter has a value that is not permitted |
+| 429 | The client address is above `RATE_LIMIT` on this endpoint |
 
-## Query Endpoints
+## Lists
 
-Read endpoints have no auth requirement — they're meant to be public. All
-support pagination via `page` (1-based, default `1`) and `limit` (default
-`50`, max `500`); results are ordered newest first.
+`GET /intents`, `GET /wake_words` and `GET /utterances` return records from the newest to the oldest.
+They take `page` and `limit` in addition to the filters.
 
-### GET `/intents`
+### Filters
 
-Returns `PaginatedResponse[IntentRecord]`.
+| Path | Filters |
+| --- | --- |
+| `/intents` | `lang`, `intent`, `date_from`, `date_to` |
+| `/wake_words` | `name`, `model`, `plugin`, `lang` |
+| `/utterances` | `lang`, `model`, `plugin` |
+| `/intents/export` | `lang`, `intent`, `date_from`, `date_to` |
+| `/wake_words/export` | `name`, `model`, `plugin`, `lang` |
+| `/utterances/export` | `lang`, `model`, `plugin` |
 
-| Param | Type | Default | Description |
-|-------|------|---------|-------------|
-| `lang` | str | — | Filter by language (case-insensitive) |
-| `intent` | str | — | Exact intent name filter |
-| `date_from` | datetime | — | ISO 8601 lower bound (inclusive) |
-| `date_to` | datetime | — | ISO 8601 upper bound (inclusive) |
-| `page` | int | 1 | 1-based page number |
-| `limit` | int | 50 | Max 500 |
+The `lang` filter ignores letter case. The other text filters need the exact value.
+`date_from` and `date_to` take an ISO 8601 date and time, and both limits are inclusive.
+To include a full day, give its last microsecond in `date_to`, for example `2026-01-31T23:59:59.999999`.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| Default `limit` of a list | 50 |
+| Largest `limit` of a list | 500 |
+| Rows in one export | 100000 |
 
 ```bash
 curl "https://metrics.openvoiceos.pt/intents?lang=en-us&page=1&limit=20"
-```
-
-### GET `/wake_words`
-
-Returns `PaginatedResponse[WakeWordRecord]` (audio bytes excluded — use the
-audio endpoint below to fetch a specific recording).
-
-| Param | Type | Default | Description |
-|-------|------|---------|-------------|
-| `name` | str | — | Wake-word name filter |
-| `model` | str | — | Model identifier filter |
-| `plugin` | str | — | Plugin name filter |
-| `lang` | str | — | Language filter (case-insensitive) |
-| `page` | int | 1 | |
-| `limit` | int | 50 | Max 500 |
-
-```bash
 curl "https://metrics.openvoiceos.pt/wake_words?name=hey+mycroft&limit=10"
-```
-
-### GET `/utterances`
-
-Returns `PaginatedResponse[UtteranceRecord]` (audio bytes excluded).
-
-| Param | Type | Default | Description |
-|-------|------|---------|-------------|
-| `lang` | str | — | Language filter |
-| `model` | str | — | Model name filter |
-| `plugin` | str | — | Plugin name filter |
-| `page` | int | 1 | |
-| `limit` | int | 50 | Max 500 |
-
-```bash
 curl "https://metrics.openvoiceos.pt/utterances?lang=pt-pt"
 ```
 
----
+### Response
 
-## Audio Endpoints
+A list response holds `items`, `total`, `page`, `limit` and `pages`.
 
-| Method | Path | Returns |
-|--------|------|---------|
-| GET | `/wake_words/{id}/audio` | `audio/wav` stream; `404` if no record with that id exists |
-| GET | `/utterances/{id}/audio` | `audio/wav` stream; `404` if no record with that id exists |
+### Record fields
+
+| Record | Fields |
+| --- | --- |
+| `IntentRecord` | `id`, `intent`, `language`, `utterance`, `pipeline`, `core_version`, `session_default`, `created_at` |
+| `WakeWordRecord` | `id`, `wake_word`, `model`, `plugin`, `language`, `created_at` |
+| `UtteranceRecord` | `id`, `model`, `plugin`, `language`, `created_at` |
+
+`created_at` is the database time, without a time zone.
+The STT list has no transcript. Use the export for the transcripts.
+No endpoint returns `match_data` or `plugin_config`.
+
+## Audio
+
+Each audio endpoint returns the stored file as `audio/wav`.
 
 ```bash
 curl -o sample.wav "https://metrics.openvoiceos.pt/wake_words/42/audio"
 ```
 
----
+## Exports
 
-## Export Endpoints
-
-All accept `format=csv` (default) or `format=json` and accept the same
-filters as the corresponding query endpoint. Exports are capped at 100,000
-rows per request; page through by narrowing the filters (e.g. by
-`date_from`/`date_to`) if you need more.
-
-| Path | Extra filters |
-|------|--------------|
-| `GET /intents/export` | `lang`, `intent`, `date_from`, `date_to` |
-| `GET /wake_words/export` | `name`, `model`, `plugin`, `lang` |
-| `GET /utterances/export` | `lang`, `model`, `plugin` |
+Each export takes `format=csv`, the default, or `format=json`.
+The response is a file attachment. [Datasets](datasets.md) lists the columns.
+An export stops at the row limit, and the response does not say that it stopped.
+The order of the rows in an export is not fixed.
 
 ```bash
 curl -o intents.csv "https://metrics.openvoiceos.pt/intents/export?format=csv&lang=en-us"
 curl -o wake_words.json "https://metrics.openvoiceos.pt/wake_words/export?format=json"
 ```
 
-Invalid `format` values return `400`.
+## Statistics
+
+`GET /dashboard/stats` returns counts. The server keeps them for `DASHBOARD_CACHE_TTL` seconds.
+
+### Stats fields
+
+| Field | Content |
+| --- | --- |
+| `total_intents` | Number of intent records |
+| `total_wake_words` | Number of hotword records |
+| `total_utterances` | Number of STT records |
+| `intent_distribution` | Intent records for each intent name |
+| `language_distribution` | Intent records for each language |
+| `wake_word_distribution` | Hotword records for each name |
+| `session_distribution` | Intent records with `session_default` `true`, `false` or `unknown` |
 
 ---
-
-## Dashboard Endpoints
-
-| Method | Path | Returns |
-|--------|------|---------|
-| GET | `/dashboard/stats` | `DashboardStats` JSON, cached server-side for `DASHBOARD_CACHE_TTL` seconds (default 60) |
-| GET | `/` | HTML dashboard page |
-| GET | `/status` | `{"status": "success"}` — health check |
-
-### `DashboardStats` schema
-
-```json
-{
-  "total_intents": 15234,
-  "total_wake_words": 4021,
-  "total_utterances": 3890,
-  "intent_distribution": {"query_time": 42, "light_on": 30},
-  "language_distribution": {"en-us": 12000, "pt-pt": 900},
-  "wake_word_distribution": {"hey mycroft": 3500}
-}
-```
-
-### `PaginatedResponse` schema
-
-```json
-{
-  "items": [ /* IntentRecord | WakeWordRecord | UtteranceRecord */ ],
-  "total": 15234,
-  "page": 1,
-  "limit": 50,
-  "pages": 305
-}
-```
-
-`IntentRecord` fields: `id`, `intent`, `language`, `utterance`, `pipeline`
-(nullable), `core_version` (nullable), `created_at`.
-
-`WakeWordRecord` fields: `id`, `wake_word` (nullable), `model` (nullable),
-`plugin` (nullable), `language` (nullable), `created_at`. No audio.
-
-`UtteranceRecord` fields: `id`, `model` (nullable), `plugin` (nullable),
-`language` (nullable), `created_at`. No transcript or audio in the list view
-— fetch a single record's audio via `/utterances/{id}/audio`, or use the
-export endpoint for the transcript text.
-
-See also: [datasets.md](datasets.md) for what these columns mean in practice
-and how to build a training set from them.
+[← Prev](self-hosting.md) · [Home](index.md) · [Next →](datasets.md)
